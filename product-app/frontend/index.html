@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Products UI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+</head>
+<body class="bg-gray-100 font-sans antialiased text-gray-900">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+        const { createRoot } = ReactDOM;
+
+        // Mock data and API functions to make the app self-contained
+        const MOCK_PRODUCTS = [
+            { id: 1, name: 'Wireless Headphones', brand: 'AudioFlex', category: 'Electronics', price: 129.99, description: 'High-fidelity sound with active noise cancellation.' },
+            { id: 2, name: 'Ergonomic Office Chair', brand: 'ErgoLife', category: 'Furniture', price: 249.00, description: 'Adjustable lumbar support and breathable mesh.' },
+            { id: 3, name: 'Stainless Steel Water Bottle', brand: 'HydrateCo', category: 'Home Goods', price: 24.50, description: 'Keeps drinks cold for 24 hours.' },
+            { id: 4, name: 'Smart Watch', brand: 'TechTrend', category: 'Electronics', price: 199.99, description: 'Track your fitness and receive notifications on the go.' },
+            { id: 5, name: 'Gaming Keyboard', brand: 'GamerGear', category: 'Electronics', price: 89.99, description: 'Mechanical keys with customizable RGB lighting.' },
+            { id: 6, name: 'Organic Coffee Beans', brand: 'BeanMates', category: 'Food & Beverage', price: 15.00, description: 'Single-origin, dark roast beans.' },
+            { id: 7, name: 'Running Shoes', brand: 'SwiftStride', category: 'Apparel', price: 75.00, description: 'Lightweight and comfortable, built for speed.' },
+            { id: 8, name: 'Portable Blender', brand: 'BlendGo', category: 'Home Goods', price: 39.99, description: 'Compact and powerful for smoothies on the go.' },
+            { id: 9, name: 'Noise-Cancelling Earbuds', brand: 'AudioFlex', category: 'Electronics', price: 99.99, description: 'Compact design with superior sound quality.' },
+        ];
+
+        let nextProductId = MOCK_PRODUCTS.length + 1;
+        const productsDb = [...MOCK_PRODUCTS];
+
+        const fetchProducts = async ({ page, limit, brand, category, priceMin, priceMax, sortBy, sortDir }) => {
+            let filtered = [...productsDb];
+            if (brand) {
+                const brands = brand.split(',').map(s => s.trim().toLowerCase());
+                filtered = filtered.filter(p => brands.includes(p.brand.toLowerCase()));
+            }
+            if (category) {
+                const categories = category.split(',').map(s => s.trim().toLowerCase());
+                filtered = filtered.filter(p => categories.includes(p.category.toLowerCase()));
+            }
+            if (priceMin) filtered = filtered.filter(p => p.price >= parseFloat(priceMin));
+            if (priceMax) filtered = filtered.filter(p => p.price <= parseFloat(priceMax));
+
+            if (sortBy) {
+                filtered.sort((a, b) => {
+                    const aVal = a[sortBy];
+                    const bVal = b[sortBy];
+                    if (typeof aVal === 'string') {
+                        return sortDir === 'asc' ? aVal.localeCompare(bVal) : bVal.localeCompare(aVal);
+                    }
+                    return sortDir === 'asc' ? aVal - bVal : bVal - aVal;
+                });
+            }
+
+            const total = filtered.length;
+            const data = filtered.slice((page - 1) * limit, page * limit);
+            await new Promise(res => setTimeout(res, 300));
+            return { data, total };
+        };
+
+        const createProduct = async (payload) => {
+            const newProduct = { ...payload, id: nextProductId++ };
+            productsDb.push(newProduct);
+            await new Promise(res => setTimeout(res, 300));
+            return newProduct;
+        };
+
+        const updateProduct = async (id, payload) => {
+            const index = productsDb.findIndex(p => p.id === id);
+            if (index !== -1) {
+                productsDb[index] = { ...productsDb[index], ...payload };
+            }
+            await new Promise(res => setTimeout(res, 300));
+        };
+
+        const deleteProduct = async (id) => {
+            const index = productsDb.findIndex(p => p.id === id);
+            if (index !== -1) {
+                productsDb.splice(index, 1);
+            }
+            await new Promise(res => setTimeout(res, 300));
+        };
+
+        // Component implementations
+        const ProductCard = ({ product, onEdit, onDelete }) => (
+            <div className="bg-white rounded-xl shadow-lg p-6 flex flex-col items-start space-y-4">
+                <div className="w-full flex justify-between items-center">
+                    <div className="text-xl font-semibold text-gray-800">{product.name}</div>
+                    <span className="text-lg font-bold text-gray-900">${product.price.toFixed(2)}</span>
+                </div>
+                <div className="text-sm text-gray-500">
+                    <span className="font-medium">{product.brand}</span> - {product.category}
+                </div>
+                <p className="text-gray-600 text-sm flex-grow">{product.description}</p>
+                <div className="w-full flex justify-end space-x-2 mt-4">
+                    <button className="bg-blue-500 text-white font-medium py-2 px-4 rounded-full hover:bg-blue-600 transition-colors" onClick={onEdit}>Edit</button>
+                    <button className="bg-red-500 text-white font-medium py-2 px-4 rounded-full hover:bg-red-600 transition-colors" onClick={onDelete}>Delete</button>
+                </div>
+            </div>
+        );
+
+        const ProductModal = ({ mode, data, onClose, onSave }) => {
+            const [product, setProduct] = useState(data || { name: '', brand: '', category: '', price: '', description: '' });
+
+            const handleChange = (e) => {
+                const { name, value } = e.target;
+                setProduct(prev => ({ ...prev, [name]: value }));
+            };
+
+            const handleSubmit = (e) => {
+                e.preventDefault();
+                if (mode === 'add') {
+                    onSave(product);
+                } else {
+                    onSave(product.id, product);
+                }
+            };
+
+            return (
+                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4">
+                    <div className="bg-white rounded-xl shadow-2xl p-6 w-full max-w-lg">
+                        <h2 className="text-2xl font-bold mb-4">{mode === 'add' ? 'Add Product' : 'Edit Product'}</h2>
+                        <form onSubmit={handleSubmit} className="space-y-4">
+                            <input className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none transition-all" name="name" placeholder="Name" value={product.name} onChange={handleChange} required />
+                            <input className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none transition-all" name="brand" placeholder="Brand" value={product.brand} onChange={handleChange} required />
+                            <input className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none transition-all" name="category" placeholder="Category" value={product.category} onChange={handleChange} required />
+                            <input className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none transition-all" name="price" type="number" step="0.01" placeholder="Price" value={product.price} onChange={handleChange} required />
+                            <textarea className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none transition-all" name="description" placeholder="Description" value={product.description} onChange={handleChange} rows="3" />
+                            <div className="flex justify-end space-x-2">
+                                <button type="button" className="bg-gray-200 text-gray-800 font-medium py-2 px-4 rounded-full hover:bg-gray-300 transition-colors" onClick={onClose}>Cancel</button>
+                                <button type="submit" className="bg-green-500 text-white font-medium py-2 px-4 rounded-full hover:bg-green-600 transition-colors">Save</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            );
+        };
+
+        const ConfirmationModal = ({ message, onConfirm, onCancel }) => (
+            <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4">
+                <div className="bg-white rounded-xl shadow-2xl p-6 w-full max-w-sm text-center">
+                    <p className="text-lg mb-6">{message}</p>
+                    <div className="flex justify-center space-x-4">
+                        <button className="bg-gray-200 text-gray-800 font-medium py-2 px-4 rounded-full hover:bg-gray-300 transition-colors" onClick={onCancel}>Cancel</button>
+                        <button className="bg-red-500 text-white font-medium py-2 px-4 rounded-full hover:bg-red-600 transition-colors" onClick={onConfirm}>Delete</button>
+                    </div>
+                </div>
+            </div>
+        );
+
+        const Pagination = ({ total, page, limit, onPage, onLimit }) => {
+            const totalPages = Math.ceil(total / limit);
+            const pages = Array.from({ length: totalPages }, (_, i) => i + 1);
+
+            return (
+                <div className="flex items-center justify-center space-x-2 mt-8">
+                    <select className="p-2 border border-gray-300 rounded-lg" value={limit} onChange={e => onLimit(Number(e.target.value))}>
+                        <option value="4">4 per page</option>
+                        <option value="8">8 per page</option>
+                        <option value="16">16 per page</option>
+                    </select>
+                    <button className="bg-gray-200 text-gray-800 font-medium py-2 px-4 rounded-full hover:bg-gray-300 transition-colors" onClick={() => onPage(page - 1)} disabled={page <= 1}>Previous</button>
+                    <span className="text-gray-600">Page {page} of {totalPages}</span>
+                    <button className="bg-gray-200 text-gray-800 font-medium py-2 px-4 rounded-full hover:bg-gray-300 transition-colors" onClick={() => onPage(page + 1)} disabled={page >= totalPages}>Next</button>
+                </div>
+            );
+        };
+
+        // Main App component from your provided code
+        const App = () => {
+            const [products, setProducts] = useState([]);
+            const [total, setTotal] = useState(0);
+            const [page, setPage] = useState(1);
+            const [limit, setLimit] = useState(8);
+            const [filters, setFilters] = useState({});
+            const [sortBy, setSortBy] = useState(null);
+            const [sortDir, setSortDir] = useState('asc');
+            const [modal, setModal] = useState({ open: false, mode: 'add', data: null });
+            const [loading, setLoading] = useState(true);
+            const [confirm, setConfirm] = useState({ open: false, id: null });
+
+            async function load() {
+                setLoading(true);
+                const params = { page, limit, ...filters };
+                if (sortBy) { params.sortBy = sortBy; params.sortDir = sortDir; }
+                const res = await fetchProducts(params);
+                setProducts(res.data || []);
+                setTotal(res.total || 0);
+                setLoading(false);
+            }
+            useEffect(() => { load(); }, [page, limit, filters, sortBy, sortDir]);
+
+            async function handleAdd(payload) {
+                await createProduct(payload);
+                setModal({ open: false });
+                setPage(1);
+                load();
+            }
+            async function handleUpdate(id, payload) {
+                await updateProduct(id, payload);
+                setModal({ open: false });
+                load();
+            }
+            async function handleDelete() {
+                if (confirm.id) {
+                    await deleteProduct(confirm.id);
+                    setConfirm({ open: false, id: null });
+                    load();
+                }
+            }
+            
+            // quick helper to extract distinct brands/categories
+            const brands = Array.from(new Set(products.map(p=>p.brand))).filter(Boolean);
+            const categories = Array.from(new Set(products.map(p=>p.category))).filter(Boolean);
+
+            return (
+                <div className="min-h-screen p-8">
+                    <div className="max-w-7xl mx-auto space-y-8">
+                        <header className="flex flex-col sm:flex-row justify-between items-center bg-white rounded-2xl shadow-md p-6">
+                            <h1 className="text-4xl font-extrabold text-blue-800">Products</h1>
+                            <div className="flex flex-col sm:flex-row items-center space-y-4 sm:space-y-0 sm:space-x-4 mt-4 sm:mt-0">
+                                <select className="p-3 rounded-xl border-2 border-gray-200" onChange={e => { const v = e.target.value; if (!v) { setSortBy(null); } else { setSortBy(v); } }}>
+                                    <option value="">Sort</option>
+                                    <option value="brand">Brand</option>
+                                    <option value="price">Price</option>
+                                </select>
+                                <select className="p-3 rounded-xl border-2 border-gray-200" onChange={e => setSortDir(e.target.value)}>
+                                    <option value="asc">Asc</option>
+                                    <option value="desc">Desc</option>
+                                </select>
+                                <button className="bg-blue-600 text-white font-semibold py-3 px-6 rounded-full hover:bg-blue-700 transition-colors shadow-lg" onClick={() => setModal({ open: true, mode: 'add' })}>Add Product</button>
+                            </div>
+                        </header>
+
+                        <section className="bg-white rounded-2xl shadow-md p-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                            <input className="p-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-all" placeholder="Filter by brand" onBlur={e => setFilters(prev => ({ ...prev, brand: e.target.value || undefined }))} />
+                            <input className="p-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-all" placeholder="Filter by category" onBlur={e => setFilters(prev => ({ ...prev, category: e.target.value || undefined }))} />
+                            <input className="p-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-all" placeholder="Min price" type="number" onBlur={e => setFilters(prev => ({ ...prev, priceMin: e.target.value || undefined }))} />
+                            <input className="p-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-all" placeholder="Max price" type="number" onBlur={e => setFilters(prev => ({ ...prev, priceMax: e.target.value || undefined }))} />
+                        </section>
+
+                        <main>
+                            {loading ? (
+                                <div className="text-center py-20 text-gray-500 text-xl font-medium">Loading products...</div>
+                            ) : (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                                    {products.map(p => (
+                                        <ProductCard key={p.id} product={p} onEdit={() => setModal({ open: true, mode: 'edit', data: p })} onDelete={() => setConfirm({ open: true, id: p.id })} />
+                                    ))}
+                                </div>
+                            )}
+
+                            <Pagination total={total} page={page} limit={limit} onPage={p => setPage(p)} onLimit={l => { setLimit(l); setPage(1); }} />
+                        </main>
+
+                        {modal.open && (
+                            <ProductModal mode={modal.mode} data={modal.data} onClose={() => setModal({ open: false })} onSave={modal.mode === 'add' ? handleAdd : handleUpdate} />
+                        )}
+
+                        {confirm.open && (
+                            <ConfirmationModal message="Are you sure you want to delete this product?" onConfirm={handleDelete} onCancel={() => setConfirm({ open: false, id: null })} />
+                        )}
+                    </div>
+                </div>
+            );
+        };
+
+        const container = document.getElementById('root');
+        const root = createRoot(container);
+        root.render(<App />);
+
+    </script>
+</body>
+</html>
